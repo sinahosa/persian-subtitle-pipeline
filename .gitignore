@@ -1,0 +1,13 @@
+.venv/
+jobs/
+voices/
+fonts/*.ttf
+*.mp4
+*.mkv
+*.webm
+*.wav
+*.onnx
+*.onnx.json
+__pycache__/
+*.pyc
+.DS_Store

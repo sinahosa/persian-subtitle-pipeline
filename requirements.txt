@@ -1,0 +1,5 @@
+tinyasr
+yt-dlp
+Pillow
+piper-tts
+numpy
