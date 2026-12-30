@@ -1,8 +1,8 @@
 # زیرنویس و دوبله فارسی خودکار 🎬
 
-**ویدیوی آموزشی انگلیسی رو بده، ویدیوی زیرنویس‌دار فارسی بگیر — رایگان، آفلاین، بدون API key.**
+**ویدیوی آموزشی انگلیسی رو بده، ویدیوی زیرنویس‌دار و دوبله فارسی بگیر — رایگان، متن‌گیری آفلاین، دوبله طبیعی با Gemini TTS.**
 
-> **English summary:** A free, offline pipeline that turns English educational videos into Persian-subtitled (and optionally Persian-dubbed) videos. It downloads the video with yt-dlp, transcribes English speech locally with [Telegram TinyASR](https://github.com/dkaraush/tinyasr), emits numbered segments so an AI assistant (or a human) translates them **once** with minimal tokens, then burns large, bold, yellow Vazirmatn subtitles into a phone-friendly 480p video. Optional offline Persian dubbing uses [Piper](https://github.com/rhasspy/piper) TTS over the lowered original audio. No paid services, no API keys.
+> **English summary:** A free, offline pipeline that turns English educational videos into Persian-subtitled (and optionally Persian-dubbed) videos. It downloads the video with yt-dlp, transcribes English speech locally with [Telegram TinyASR](https://github.com/dkaraush/tinyasr), emits numbered segments so an AI assistant (or a human) translates them **once** with minimal tokens, then burns large, bold, yellow Vazirmatn subtitles into a phone-friendly 480p video. Persian dubbing comes in two flavours: a natural online voice via Gemini TTS (Iranian Persian, voice Kore, free tier, rotating API keys when one hits its daily cap, each chunk time-stretched with ffmpeg atempo to match the video, original audio lowered to 12%), or a fully offline [Piper](https://github.com/rhasspy/piper) voice. No paid services.
 
 ---
 
@@ -26,18 +26,20 @@
                      زیرنویس وزیرمتن درشت و زرد، چسبیده روی ویدیو (480p سبک)
                                           │
                                           ▼  (اختیاری)
-                     دوبله فارسی آفلاین (Piper) روی صدای اصلیِ کم‌شده
+                     دوبله فارسی طبیعی (Gemini TTS) یا آفلاین (Piper)، صدای اصلی کم‌شده
 ```
 
 نکته اصلی طراحی: **هوش مصنوعی فقط یک بار ترجمه می‌کنه.** دانلود، متن‌گیری، زمان‌بندی، رندر و دوبله همه با اسکریپته و توکن نمی‌خوره. واسه همین با یه دستیار هوش مصنوعی (مثل Muse) خیلی ارزون درمیاد: ویدیوی ۱۰ دقیقه‌ای می‌شه حدود ۱۳۰ خط ترجمه، نه یه عالمه رفت‌وبرگشت.
 
 ## ویژگی‌ها
 
-- 🆓 **کاملاً رایگان و آفلاین** — بدون API key، بدون سرویس پولی؛ صدا از کامپیوترت بیرون نمی‌ره
+- 🆓 **رایگان** — متن‌گیری و زیرنویس کاملاً آفلاین و بدون API key؛ دوبله طبیعی با کلید رایگان Gemini، بدون سرویس پولی
 - 🎙️ **متن‌گیری با TinyASR تلگرام** — مدل سبک `en-fa` (حدود ۳۰ مگ)، سریع و روی CPU معمولی
 - 🔤 **زیرنویس خوانا** — فونت وزیرمتن بولد، درشت، زرد با حاشیه مشکی؛ واسه گوشی و چشم ضعیف طراحی شده
 - 📱 **خروجی سبک** — 480p، مناسب دانلود و دیدن روی گوشی؛ فایل `.srt` هم کنارش میاد
-- 🗣️ **دوبله فارسی اختیاری** — صدای آفلاین Piper، جمله‌به‌جمله هم‌زمان با زیرنویس، صدای اصلی تا ۱۸٪ کم می‌شه
+- 🗣️ **دوبله فارسی طبیعی با Gemini TTS** — فارسی ایران، صدای Kore، مکث و لهجه طبیعی؛ متن تکه‌تکه ساخته می‌شه، هر تکه با `atempo` با زمان ویدیو جور می‌شه و صدای اصلی تا ۱۲٪ کم می‌شه
+- 🔑 **چرخش کلید** — چند کلید رایگان Gemini بده؛ یکی به سقف روزانه خورد، خودکار با بعدی ادامه می‌ده تا دوبله وسطش نمونه
+- 🔇 **دوبله آفلاین هم هست** — صدای Piper، جمله‌به‌جمله هم‌زمان با زیرنویس، صدای اصلی تا ۱۸٪ کم می‌شه؛ وقتی اینترنت یا کلید نداری
 - 🤖 **ساخته‌شده واسه دستیار هوش مصنوعی** — خط‌های شماره‌دار، ترجمه یک‌باره، حداقل توکن
 - ⏱️ **سریع** — کلیپ ۶۰ ثانیه‌ای: متن‌گیری ۱۲ ثانیه، چسبوندن زیرنویس ۱۱ ثانیه، خروجی ۲ مگ
 
@@ -68,14 +70,27 @@ python3 -m venv .venv
 
 خروجی: `jobs/XXXX/XXXX-fa-sub.mp4` + فایل `.srt` کنارش + چند فریم کنترلی توی `jobs/XXXX/qc/`.
 
-دوبله هم خواستی:
+دوبله طبیعی با Gemini TTS (پیشنهاد اصلی):
+
+```bash
+# کلید رایگان از https://aistudio.google.com/apikey بگیر
+# چند کلید از چند حساب داری؟ با کاما جدا کن تا موقع سقف روزانه بچرخه
+export GEMINI_API_KEYS="key1,key2,key3"
+python3 gemini_dub.py --workdir jobs/XXXX
+```
+
+خروجی: `jobs/XXXX/XXXX-fa-dub-gemini.mp4` — زیرنویس چسبیده + صدای طبیعی فارسی (Kore) روی صدای اصلیِ ۱۲٪.
+متن هر ۳۰ سگمنت یک تکه می‌شه (حدود ۲ تا ۳ دقیقه صدا) و هر تکه با `atempo` دقیقاً توی بازه زمانی خودش جا می‌شه تا دوبله از زیرنویس عقب نیفته.
+کلیدها فقط از متغیر محیطی خونده می‌شن؛ هیچ‌وقت کلید رو توی کد یا گیت نذار.
+
+دوبله آفلاین با Piper هم هست:
 
 ```bash
 .venv/bin/python -m piper.download_voices --download-dir voices fa_IR-amir-medium
 .venv/bin/python subtitle.py dub --workdir jobs/XXXX
 ```
 
-خروجی دوبله: `jobs/XXXX/XXXX-fa-dub.mp4` — همون زیرنویس چسبیده + صدای فارسی.
+خروجی دوبله آفلاین: `jobs/XXXX/XXXX-fa-dub.mp4` — همون زیرنویس چسبیده + صدای فارسی.
 
 فایل محلی هم قبول می‌کنه: `transcribe video.mp4` — و اگه از قبل `.srt` داری: `burn --workdir jobs/XXXX --srt existing.srt`
 
@@ -108,13 +123,15 @@ python3 -m venv .venv
 ## محدودیت‌ها (روراست)
 
 - دقت TinyASR از مدل‌های بزرگ (مثل Whisper) کمتره؛ اسم‌ها و اصطلاح‌ها رو موقع ترجمه خودت اصلاح کن (مثلاً «virtual land» یعنی VLAN)
-- صدای دوبله یکم رباتیه و مردونه‌ست؛ دوبله حرفه‌ای نیست، ولی جمله‌ها فهمیده می‌شن
+- صدای Gemini طبیعیه ولی آنلاین و وابسته به سقف روزانه رایگانه؛ ویدیوی خیلی طولانی ممکنه چند کلید بخواد
+- صدای دوبله آفلاین Piper یکم رباتیه و مردونه‌ست؛ دوبله حرفه‌ای نیست، ولی جمله‌ها فهمیده می‌شن
 - صدای فارسی Piper از یه دیتاست CC0 فاین‌تیون شده ولی ریشه‌ش صدای انگلیسیه؛ واسه استفاده شخصی آزاده، واسه کار تجاری روش حساب نکن
 - ترجمه رو اسکریپت انجام نمی‌ده؛ یا خودت ترجمه می‌کنی یا می‌دی به دستیار هوش مصنوعی‌ت — همین طراحی عمدیه تا توکن و هزینه کم بمونه
 
 ## نقشه راه
 
-- [ ] صداهای فارسی بیشتر و طبیعی‌تر واسه دوبله
+- [x] صدای فارسی طبیعی واسه دوبله (Gemini TTS، صدای Kore)
+- [ ] صداهای فارسی بیشتر واسه دوبله آفلاین
 - [ ] پشتیبانی از زبان‌های مبدأ دیگه (مدل‌های TinyASR برای ۷۵ زبان هست)
 - [ ] خروجی زیرنویس جدا واسه پخش‌کننده‌ها، بدون رندر
 - [ ] رابط ساده‌تر: یه دستور، لینک بده و تمام
@@ -128,6 +145,7 @@ python3 -m venv .venv
 - [Telegram TinyASR](https://github.com/dkaraush/tinyasr) — Apache-2.0
 - [yt-dlp](https://github.com/yt-dlp/yt-dlp) — Unlicense
 - [Piper](https://github.com/rhasspy/piper) — MIT (صدای فارسی: دیتاست CC0)
+- [Gemini TTS](https://aistudio.google.com/apikey) — سرویس گوگل، با کلید رایگان خودت و طبق شرایط خودش
 - [Vazirmatn](https://github.com/rastikerdar/vazirmatn) — SIL OFL 1.1 (فونت بار اول خودکار دانلود می‌شه)
 - [Pillow](https://github.com/python-pillow/Pillow) — HPND
 
