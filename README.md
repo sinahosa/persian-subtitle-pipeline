@@ -1,8 +1,8 @@
 # زیرنویس و دوبله فارسی خودکار 🎬
 
-**ویدیوی آموزشی انگلیسی رو بده، ویدیوی زیرنویس‌دار و دوبله فارسی بگیر — رایگان، متن‌گیری آفلاین، دوبله طبیعی با Gemini TTS.**
+**ویدیوی آموزشی به هر زبان رو بده، ویدیوی زیرنویس‌دار و دوبله فارسی بگیر — رایگان، متن‌گیری آفلاین، دوبله طبیعی با Gemini TTS.**
 
-> **English summary:** A free, offline pipeline that turns English educational videos into Persian-subtitled (and optionally Persian-dubbed) videos. It downloads the video with yt-dlp, transcribes English speech locally with [Telegram TinyASR](https://github.com/dkaraush/tinyasr), emits numbered segments so an AI assistant (or a human) translates them **once** with minimal tokens, then burns large, bold, yellow Vazirmatn subtitles into a phone-friendly 480p video. Persian dubbing comes in two flavours: a natural online voice via Gemini TTS (Iranian Persian, voice Kore, free tier, rotating API keys when one hits its daily cap, each chunk time-stretched with ffmpeg atempo to match the video, original audio lowered to 12%), or a fully offline [Piper](https://github.com/rhasspy/piper) voice. No paid services.
+> **English summary:** A free, offline pipeline that turns educational videos in any language into Persian-subtitled (and optionally Persian-dubbed) videos. It downloads the video with yt-dlp, auto-detects the spoken language and transcribes locally with [Telegram TinyASR](https://github.com/dkaraush/tinyasr), emits numbered complete sentences so an AI assistant (or a human) translates them **once** with sentence context and minimal tokens, splits the translation back onto the original cue timings, then burns large, bold, yellow Vazirmatn subtitles into a phone-friendly 480p video (or writes a separate/bilingual .srt). Persian dubbing comes in two flavours: a natural online voice via Gemini TTS (Iranian Persian, voice Kore, free tier, rotating API keys when one hits its daily cap, each chunk time-stretched with ffmpeg atempo to match the video, original audio lowered to 12%), or a fully offline [Piper](https://github.com/rhasspy/piper) voice. No paid services.
 
 ---
 
@@ -34,7 +34,10 @@
 ## ویژگی‌ها
 
 - 🆓 **رایگان** — متن‌گیری و زیرنویس کاملاً آفلاین و بدون API key؛ دوبله طبیعی با کلید رایگان Gemini، بدون سرویس پولی
-- 🎙️ **متن‌گیری با TinyASR تلگرام** — مدل سبک `en-fa` (حدود ۳۰ مگ)، سریع و روی CPU معمولی
+- 🎙️ **متن‌گیری با TinyASR تلگرام** — پک سبک هر زبان (حدود ۳۰ تا ۳۸ مگ)، سریع و روی CPU معمولی
+- 🌍 **تشخیص خودکار زبان** — زبان گفتار از نمونه اول ویدیو تشخیص داده می‌شه و پک درست TinyASR استفاده می‌شه؛ `--lang de` واسه اجبار دستی هم هست
+- 🧠 **ترجمه جمله‌ای** — جمله کامل ترجمه می‌شه تا بافت حفظ بشه، بعد خودکار روی زمان‌بندی cueهای کوتاه برش می‌خوره؛ دوبله هم جمله کامل رو می‌خونه
+- 📄 **زیرنویس جدا و دوزبانه** — `--srt-only` فایل `orig.fa.srt` کنار ویدیو می‌ذاره بدون رندر؛ `--bilingual` فارسی + متن اصلی رو با هم می‌ده
 - 🔤 **زیرنویس خوانا** — فونت وزیرمتن بولد، درشت، زرد با حاشیه مشکی؛ واسه گوشی و چشم ضعیف طراحی شده
 - 📱 **خروجی سبک** — 480p، مناسب دانلود و دیدن روی گوشی؛ فایل `.srt` هم کنارش میاد
 - 🗣️ **دوبله فارسی طبیعی با Gemini TTS** — فارسی ایران، صدای Kore، مکث و لهجه طبیعی؛ متن تکه‌تکه ساخته می‌شه، هر تکه با `atempo` با زمان ویدیو جور می‌شه و صدای اصلی تا ۱۲٪ کم می‌شه
@@ -57,18 +60,21 @@ python3 -m venv .venv
 بعد هر ویدیو فقط سه قدمه:
 
 ```bash
-# ۱) دانلود + متن انگلیسی شماره‌دار
+# ۱) دانلود + تشخیص زبان + جمله‌های کامل شماره‌دار
 .venv/bin/python subtitle.py transcribe "https://www.youtube.com/shorts/XXXX"
+#    زبان معلومه؟ .venv/bin/python subtitle.py transcribe <لینک> --lang de
 
-# ۲) فایل jobs/XXXX/segments.en.txt رو به فارسی ترجمه کن
-#    (خودت یا دستیار هوش مصنوعی‌ت) و با همون شماره‌ها، هر شماره یک خط،
-#    توی jobs/XXXX/segments.fa.txt بنویس
+# ۲) فایل jobs/XXXX/sentences.src.txt رو جمله‌ای به فارسی ترجمه کن
+#    (خودت یا دستیار هوش مصنوعی‌ت) و با همون شماره‌ها، هر شماره یک جمله کامل،
+#    توی jobs/XXXX/sentences.fa.txt بنویس
 
 # ۳) چسبوندن زیرنویس
 .venv/bin/python subtitle.py burn --workdir jobs/XXXX
 ```
 
-خروجی: `jobs/XXXX/XXXX-fa-sub.mp4` + فایل `.srt` کنارش + چند فریم کنترلی توی `jobs/XXXX/qc/`.
+خروجی: `jobs/XXXX/XXXX-fa-sub.mp4` + فایل `.fa.srt` کنارش + چند فریم کنترلی توی `jobs/XXXX/qc/`.
+زیرنویس جدا بدون رندر: `burn --workdir jobs/XXXX --srt-only` ← `orig.fa.srt` کنار ویدیو.
+دوزبانه (فارسی + متن اصلی): `--bilingual` رو به `burn` اضافه کن.
 
 دوبله طبیعی با Gemini TTS (پیشنهاد اصلی):
 
@@ -80,7 +86,7 @@ python3 gemini_dub.py --workdir jobs/XXXX
 ```
 
 خروجی: `jobs/XXXX/XXXX-fa-dub-gemini.mp4` — زیرنویس چسبیده + صدای طبیعی فارسی (Kore) روی صدای اصلیِ ۱۲٪.
-متن هر ۳۰ سگمنت یک تکه می‌شه (حدود ۲ تا ۳ دقیقه صدا) و هر تکه با `atempo` دقیقاً توی بازه زمانی خودش جا می‌شه تا دوبله از زیرنویس عقب نیفته.
+هر جمله جدا ساخته می‌شه و با `adelay` دقیق روی زمان شروع زیرنویسش می‌شینه و با `atempo` توی پنجره خودش جا می‌شه تا دوبله از زیرنویس عقب نیفته. هیچ دستور سبک انگلیسی داخل متن صدا نیست؛ Gemini گاهی همون رو می‌خوند و صدا رو عقب می‌انداخت.
 کلیدها فقط از متغیر محیطی خونده می‌شن؛ هیچ‌وقت کلید رو توی کد یا گیت نذار.
 
 دوبله آفلاین با Piper هم هست:
@@ -132,8 +138,9 @@ python3 gemini_dub.py --workdir jobs/XXXX
 
 - [x] صدای فارسی طبیعی واسه دوبله (Gemini TTS، صدای Kore)
 - [ ] صداهای فارسی بیشتر واسه دوبله آفلاین
-- [ ] پشتیبانی از زبان‌های مبدأ دیگه (مدل‌های TinyASR برای ۷۵ زبان هست)
-- [ ] خروجی زیرنویس جدا واسه پخش‌کننده‌ها، بدون رندر
+- [x] پشتیبانی از زبان‌های مبدأ دیگه + تشخیص خودکار زبان (پک‌های TinyASR برای ۷۵ زبان)
+- [x] ترجمه جمله‌ای با حفظ بافت، برش خودکار به cue
+- [x] خروجی زیرنویس جدا و دوزبانه واسه پخش‌کننده‌ها، بدون رندر
 - [ ] رابط ساده‌تر: یه دستور، لینک بده و تمام
 
 ## مجوزها

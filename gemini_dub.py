@@ -1,10 +1,14 @@
 #!/usr/bin/env python3
 """Persian dubbing with Gemini TTS (natural voice, free tier).
 
-Reads the Persian segments produced by subtitle.py, synthesizes them with
-Gemini TTS (Iranian Persian, voice "Kore" by default), stretches each chunk
-with ffmpeg atempo so it lines up with the video timing, lowers the original
-audio to ~12% and keeps the burned-in subtitles.
+Reads the Persian sentences produced by subtitle.py (sentences.fa.txt, or
+legacy segments.fa.txt), synthesizes them sentence by sentence with Gemini
+TTS (Iranian Persian, voice "Kore" by default), places each sentence with
+ffmpeg adelay exactly at its subtitle start time and time-stretches it with
+atempo to fit its window, lowers the original audio to ~12% and keeps the
+burned-in subtitles. No style instruction is sent inside the TTS text:
+Gemini sometimes reads it aloud, which pushes the whole dub behind the
+subtitles.
 
 API keys come from the GEMINI_API_KEYS environment variable (comma-separated).
 Free keys are issued at https://aistudio.google.com/apikey . If one key hits
@@ -31,27 +35,35 @@ from pathlib import Path
 
 MODEL = "gemini-3.8-flash-lite-tts"
 API = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
-STYLE = ("Read the following Persian text aloud naturally, "
-         "with clear pauses between sentences:")
-SEGMENTS_PER_CHUNK = 30  # ~2-3 minutes of speech per request
+# No style prompt inside the text (Gemini may read it aloud). One request
+# per sentence keeps adelay placement exact; key rotation covers the cap.
 
 
-def load_segments(workdir):
-    """Return (timings, persian_texts) aligned by segment number."""
-    timings = json.loads((workdir / "segments.json").read_text(encoding="utf-8"))
-    fa = {}
-    for line in (workdir / "segments.fa.txt").read_text(encoding="utf-8").splitlines():
-        m = re.match(r"(\d+)\.\s*(.*)", line.strip())
+def _numbered(path):
+    out = {}
+    for line in path.read_text(encoding="utf-8").splitlines():
+        m = re.match(r"\s*(\d+)[.)]\s*(.+)", line)
         if m:
-            fa[int(m.group(1))] = m.group(2)
-    texts = [fa[i + 1] for i in range(len(timings))]
-    return timings, texts
+            out[int(m.group(1))] = m.group(2).strip()
+    return out
+
+def load_units(workdir):
+    """[(start, end, persian_sentence), ...] — sentences win over segments."""
+    sent_fa = workdir / "sentences.fa.txt"
+    if sent_fa.exists() and (workdir / "sentences.json").exists():
+        timings = json.loads((workdir / "sentences.json").read_text(encoding="utf-8"))
+        fa = _numbered(sent_fa)
+        return [(t["start"], t["end"], fa[i + 1])
+                for i, t in enumerate(timings)]
+    timings = json.loads((workdir / "segments.json").read_text(encoding="utf-8"))
+    fa = _numbered(workdir / "segments.fa.txt")
+    return [(t["start"], t["end"], fa[i + 1]) for i, t in enumerate(timings)]
 
 
 def tts(text, keys, voice, out_wav):
     """Synthesize one chunk, rotating keys on HTTP 429. Returns seconds."""
     body = {
-        "contents": [{"parts": [{"text": f"{STYLE}\n\n{text}"}]}],
+        "contents": [{"parts": [{"text": text}]}],
         "generationConfig": {
             "responseModalities": ["AUDIO"],
             "speechConfig": {"voiceConfig": {
@@ -120,32 +132,28 @@ def main():
     if not subbed.exists():
         sys.exit(f"{subbed} not found; run subtitle.py burn first")
 
-    timings, texts = load_segments(workdir)
+    units = load_units(workdir)
     video_dur = probe_duration(subbed)
     tmp = workdir / "gemini-dub"
     tmp.mkdir(exist_ok=True)
 
-    # Chunk the segments; each chunk must fill its own time span in the video.
-    chunks = []
-    for i in range(0, len(texts), SEGMENTS_PER_CHUNK):
-        part = texts[i:i + SEGMENTS_PER_CHUNK]
-        start = 0.0 if i == 0 else timings[i - 1]["end"]
-        end = (timings[i + len(part) - 1]["end"]
-               if i + len(part) < len(texts) else video_dur)
-        chunks.append((" ".join(part), end - start))
-
+    # One request per sentence; each placed with adelay at its subtitle
+    # start and atempo-fitted into the window before the next sentence.
     filters, inputs = [], []
-    for n, (text, span) in enumerate(chunks):
+    for n, (start, end, text) in enumerate(units):
         wav = tmp / f"voice{n}.wav"
         secs = tts(text, keys, args.voice, wav)
-        # Gemini speaks slower/faster than the video; atempo lines it up.
-        tempo = max(0.5, min(2.0, secs / span))
-        print(f"chunk {n + 1}/{len(chunks)}: {secs:.0f}s voice -> "
-              f"{span:.0f}s span (atempo {tempo:.3f})")
+        nxt = units[n + 1][0] if n + 1 < len(units) else video_dur
+        window = max(0.5, min(nxt - start - 0.05, (end - start) * 1.6))
+        tempo = max(0.85, min(1.5, secs / window)) if secs > window else 1.0
+        delay_ms = int(start * 1000)
+        print(f"sentence {n + 1}/{len(units)}: {secs:.1f}s voice -> "
+              f"window {window:.1f}s at {start:.2f}s (atempo {tempo:.3f})")
         inputs += ["-i", str(wav)]
-        filters.append(f"[{n}:a]atempo={tempo:.4f}[a{n}]")
-    filters.append("".join(f"[a{n}]" for n in range(len(chunks)))
-                   + f"concat=n={len(chunks)}:v=0:a=1[voice]")
+        filters.append(f"[{n}:a]atempo={tempo:.4f},"
+                       f"adelay={delay_ms}|{delay_ms}[a{n}]")
+    filters.append("".join(f"[a{n}]" for n in range(len(units)))
+                   + f"amix=inputs={len(units)}:duration=longest:normalize=0[voice]")
     voice_full = tmp / "voice-full.wav"
     subprocess.run(["ffmpeg", "-y", "-v", "error", *inputs,
                     "-filter_complex", ";".join(filters),
